@@ -3,9 +3,9 @@
 **Universiti Malaya · Faculty of Computer Science & Information Technology · Department of Artificial Intelligence**
 **Student:** Lujain Alhumaidah · **Supervisor:** Dr. Narsimlu Kemsaram
 
-A Final Year Project implementing an autonomous multi-drone system for precision sunflower pollination. A swarm of simulated quadcopters surveys a field, detects sunflowers with onboard vision, plans collision-free pollination routes, and autonomously pollinates detected flowers across a multi-day bloom cycle.
+A Final Year Project implementing an autonomous multi-drone system for precision sunflower pollination. A swarm of simulated quadcopters surveys a field, detects sunflowers with onboard vision, plans a route for each drone, and pollinates the open flowers across a multi-day bloom cycle.
 
-**Fixed stack:** Ubuntu 24.04 · ROS 2 Jazzy · PX4 SITL v1.16 · Gazebo Harmonic · YOLOv8
+**Stack:** Ubuntu 24.04 · ROS 2 Jazzy · Gazebo Harmonic · YOLOv8 / YOLO26 · Docker (PX4 SITL in the early stages only)
 
 ---
 
@@ -18,7 +18,8 @@ A Final Year Project implementing an autonomous multi-drone system for precision
 ├── setup/                     ← Stage 1–14 install & fix scripts, Stage 14 nodes + world
 ├── launch_stage14.sh          ← Stage 14 launcher (3-drone visual-servoing demo)
 ├── stage15_official/          ← Stage 15: clean multi-day rewrite (4 nodes + launcher + config)
-├── stage16_official/Stage16/  ← Stage 16: "no-cheat" perception build + web dashboard (latest)
+├── stage16_official/Stage16/  ← Stage 16: "no-cheat" perception build + web dashboard
+├── stage17_official/          ← Stage 17: up to 6 drones, safety filter, Docker, AI on real video (latest)
 ├── ros2_ws/                   ← ROS 2 workspace — precision_pollination package
 │   └── src/precision_pollination/
 ├── mission_outputs/           ← logged data from real runs (stage12 / 14 / 15 / 16)
@@ -32,9 +33,83 @@ A Final Year Project implementing an autonomous multi-drone system for precision
 
 ---
 
-## Quick Start (Stage 16 — latest)
+## Stage 17 (latest)
 
-Stage 16 is the most complete build: drones rely **only on their own sensors** (camera + ToF) — no ground-truth flower positions are fed to the controllers — with a multi-day bloom cycle, map merge, mTSP-optimised route assignment, and live web dashboard.
+Stage 17 extends the Stage 16 "no-cheat" build. Drones still find flowers only with their own camera and distance (ToF) sensor.
+
+**What is new**
+
+- **Swarm size as one setting:** `n_drones` in the config runs two, four or six drones with no code changes.
+- **Safety filter:** a control barrier function checks every velocity command and keeps each pair of drones apart.
+- **Strip-based routes:** each drone gets its own strip of the field with a similar number of flowers.
+- **Folding brush arm:** folds flat for take-off, landing and the flight home.
+- **Docker:** full missions run without a Gazebo window, so experiments can be repeated.
+- **AI on real video:** detects, tracks and counts sunflowers in a video, checks if they are open, and plans a six-drone mission.
+
+### Results
+
+Nine full eight-day missions in Docker, three random seeds per swarm size, on a 20 × 20 m field with about 95 flowers:
+
+| Drones | Mission time (mean ± SD) | Speed-up | Flowers pollinated (of 95) | Closest pair |
+|---|---|---|---|---|
+| 2 | 1963 ± 4 s | 1.00× | 95 | 1.17 m |
+| 4 | 1554 ± 36 s | 1.26× | 93 | 1.17 m |
+| 6 | 1343 ± 27 s | 1.46× | 90–94 | 0.93 m |
+
+Two drones cannot touch if their centres are at least 0.65 m apart. Every run stayed above that limit, and no flower was pollinated twice.
+
+| AI model | Test set | Result |
+|---|---|---|
+| Flower detector (YOLOv8s-OBB, retrained on aerial frames) | 480 hand-labelled flowers in 4 held-out frames | precision 0.923, recall 0.719, mAP50 0.794 |
+| Bloom classifier (YOLO26n) | 786 held-out flower crops | 98.3% accuracy |
+
+### Run it
+
+The scripts expect the Stage 17 files in `~/Desktop/FYP/stage17/`, and Docker needs GPU access through the NVIDIA Container Toolkit.
+
+```bash
+mkdir -p ~/Desktop/FYP
+cp -r stage17_official ~/Desktop/FYP/stage17
+cd ~/Desktop/FYP/stage17
+
+# With the Gazebo window
+bash launch_stage16.sh
+
+# Or without a window, in Docker (uses the image stage17:jazzy)
+bash docker_launch.sh
+docker rm -f stage17_sim      # stop it
+```
+
+The live dashboard is at `http://127.0.0.1:5000`. Some files keep the `stage16` name because the simulation uses it internally.
+
+### Main files
+
+| File | Role |
+|---|---|
+| `stage16_config.yaml` | Swarm size, field, bloom and flight settings |
+| `Field_generator.py` | Builds the field, the drones and the folding arm |
+| `perception_node.py` | Finds flowers in each drone's camera images |
+| `Drone_Controller.py` | Mission steps for one drone, and the safety filter |
+| `mission_orchestrator.py` | Merges flower maps, remembers pollinated flowers, plans routes |
+| `separation_monitor.py` | Records the closest pair of drones 25 times a second |
+| `run_batch.sh`, `run_scaling.sh`, `run_report.py` | Run the experiments and build the results table |
+| `video_mission.py` | Real video to six-drone mission plan |
+| `yolo_node.py` | Runs the AI models on the simulated drone cameras |
+
+### Limitations
+
+- Drone positions come from the simulator, and wind and flight dynamics are not modelled.
+- YOLO labels flowers on the drone cameras, but the measured missions were guided by the colour filter and ToF sensor.
+- A flower that opens within 0.40 m of a pollinated one can be missed.
+- The detector was tested on one field only.
+
+Model weights and videos are not included in the repository.
+
+---
+
+## Stage 16
+
+Stage 16 is the two-drone build that Stage 17 is based on. Drones rely **only on their own sensors** (camera + ToF) — no ground-truth flower positions are fed to the controllers — with a multi-day bloom cycle, map merge, mTSP-optimised route assignment, and live web dashboard.
 
 ```bash
 cd stage16_official/Stage16
@@ -42,7 +117,7 @@ cd stage16_official/Stage16
 # 1. Generate the field / world
 python3 Field_generator.py
 
-# 2. Launch everything (Gazebo, PX4 instances, bridges, nodes, dashboard)
+# 2. Launch everything (Gazebo, bridges, nodes, dashboard)
 bash launch_stage16.sh stage16_config.yaml
 
 # 3. Watch the live dashboard
@@ -78,8 +153,9 @@ Configuration (drone count, bloom days, logging directory, telemetry rate) lives
 | 14 | 3-drone swarm with visual-servoing approach trajectory (approach → lower → encircle → touch), YOLO field view, simulation video | `setup/`, `launch_stage14.sh`, `mission_outputs/stage14/` |
 | 15 | Clean rewrite: 4 source files, multi-day bloom cycle, mTSP routing, CSV event stream | `stage15_official/` |
 | 16 | "No-cheat" sensing (camera + ToF only), provisional-vs-confirmed map separation, live web dashboard | `stage16_official/Stage16/` |
+| 17 | Two to six drones, safety filter, strip routes, folding brush arm, Docker, AI on real video | `stage17_official/` |
 
-Per-stage details: `setup/README_stage14.md`, `stage15_official/README.md`, and `docs/SETUP_GUIDE.md` (the full Stage 1–7 installation walkthrough).
+Per-stage details: `setup/README_stage14.md` and `stage15_official/README.md`. The Stage 1–7 installation scripts are in `setup/`.
 
 ---
 
