@@ -1,0 +1,11 @@
+*.pt
+*.onnx
+*.engine
+*.mp4
+*.avi
+*.zip
+*.log
+*.bak*
+*.before_*
+backup*/
+__pycache__/

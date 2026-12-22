@@ -1,0 +1,32 @@
+[
+  {
+    "drone_id": 0,
+    "base_x": 7.0,
+    "base_y": -1.0
+  },
+  {
+    "drone_id": 1,
+    "base_x": 8.2,
+    "base_y": -1.0
+  },
+  {
+    "drone_id": 2,
+    "base_x": 9.4,
+    "base_y": -1.0
+  },
+  {
+    "drone_id": 3,
+    "base_x": 10.6,
+    "base_y": -1.0
+  },
+  {
+    "drone_id": 4,
+    "base_x": 11.8,
+    "base_y": -1.0
+  },
+  {
+    "drone_id": 5,
+    "base_x": 13.0,
+    "base_y": -1.0
+  }
+]
